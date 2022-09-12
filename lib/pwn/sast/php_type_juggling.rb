@@ -4,13 +4,13 @@ require 'socket'
 
 module PWN
   module SAST
-    # SAST Module used to identify command
-    # execution residing within Java source code.
+    # SAST Module used to identify loose comparisons
+    # (i.e. == instead of ===) within PHP source code.
     module PHPTypeJuggling
       @@logger = PWN::Plugins::PWNLogger.create
 
       # Supported Method Parameters::
-      # PWN::SAST::Log4J.scan(
+      # PWN::SAST::PHPTypeJuggling.scan(
       #   dir_path: 'optional path to dir defaults to .'
       #   git_repo_root_uri: 'optional http uri of git repo scanned'
       # )
@@ -34,7 +34,8 @@ module PWN
 
             test_case_filter = "
               grep -Fn \
-              -e '==' #{entry}
+              -e '==' #{entry} \ |
+              grep -v '==='
             "
 
             str = `#{test_case_filter}`.to_s.scrub
