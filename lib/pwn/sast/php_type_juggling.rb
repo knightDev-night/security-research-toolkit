@@ -34,8 +34,11 @@ module PWN
 
             test_case_filter = "
               grep -Fn \
-              -e '==' #{entry} \ |
-              grep -v '==='
+              -e '==' \
+              -e '!=' #{entry} \ |
+              grep -v \
+                -e '===' \
+                -e '!==' \
             "
 
             str = `#{test_case_filter}`.to_s.scrub
