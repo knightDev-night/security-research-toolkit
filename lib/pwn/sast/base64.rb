@@ -10,7 +10,7 @@ module PWN
       @@logger = PWN::Plugins::PWNLogger.create
 
       # Supported Method Parameters::
-      # PWN::SAST::Eval.scan(
+      # PWN::SAST::Base64.scan(
       #   dir_path: 'optional path to dir defaults to .'
       #   git_repo_root_uri: 'optional http uri of git repo scanned'
       # )
@@ -34,9 +34,7 @@ module PWN
 
             # TODO: Include regex to search for Base64 strings
             test_case_filter = "
-              grep -En \
-              -e 'base64' \
-              -e 'Base64' \
+              grep -Ein \
               -e 'BASE64' #{entry}
             "
 
