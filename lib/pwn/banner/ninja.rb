@@ -27,6 +27,7 @@ module PWN
                %%%+   *%%#
               .%%%.   :%%%.
               =**+     +##=
+        \xe5\xbf\x8d\xe8\xa1\x93
         '.light_blue
       rescue StandardError => e
         raise e
