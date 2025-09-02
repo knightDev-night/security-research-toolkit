@@ -72,7 +72,6 @@ begin
   if headless
     burp_obj = PWN::Plugins::BurpSuite.start(
       burp_jar_path: burp_jar_path,
-      headless: true,
       browser_type: :headless
     )
   else
@@ -119,7 +118,11 @@ begin
   sleep duration # Sleep for now so everything loads the way we expect - blech.
   print "\n"
 
-  PWN::Plugins::BurpSuite.invoke_active_scan(burp_obj: burp_obj, target_url: in_scope, exclude_paths: exlude_paths)
+  PWN::Plugins::BurpSuite.invoke_active_scan(
+    burp_obj: burp_obj,
+    target_url: in_scope,
+    exclude_paths: exlude_paths
+  )
 
   # Dump a list of scan issues from Active Scan result
   # scan_issues = PWN::Plugins::BurpSuite.get_scan_issues(burp_obj: burp_obj)
