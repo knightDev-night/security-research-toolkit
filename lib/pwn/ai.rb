@@ -9,7 +9,7 @@ module PWN
     autoload :Ollama, 'pwn/ai/ollama'
     autoload :OpenAI, 'pwn/ai/open_ai'
 
-    # Display a List of Every PWN::Plugins Module
+    # Display a List of Every PWN::AI Module
 
     public_class_method def self.help
       constants.sort
