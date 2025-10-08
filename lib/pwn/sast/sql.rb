@@ -9,8 +9,6 @@ module PWN
     # reference within source code that may contain SQL to
     # determine if SQL injeciton is possible.
     module SQL
-      @@logger = PWN::Plugins::PWNLogger.create
-
       # Supported Method Parameters::
       # PWN::SAST::SQL.scan(
       #   dir_path: 'optional path to dir defaults to .'
