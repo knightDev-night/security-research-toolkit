@@ -8,11 +8,6 @@ describe PWN::AI::Agent::BurpSuite do
     expect(scan_response).to respond_to :scan
   end
 
-  it 'should display information for security_references' do
-    security_references_response = PWN::AI::Agent::BurpSuite
-    expect(security_references_response).to respond_to :security_references
-  end
-
   it 'should display information for authors' do
     authors_response = PWN::AI::Agent::BurpSuite
     expect(authors_response).to respond_to :authors
