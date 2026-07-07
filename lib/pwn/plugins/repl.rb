@@ -28,7 +28,7 @@ module PWN
         #
         # For tmux + terminator (or similar):
         #   In ~/.tmux.conf (then `tmux kill-server` + new session):
-        #     set -g extended-keys on
+        #     set -s extended-keys on
         #     set -g xterm-keys on
         #   Use TERM=xterm-256color (or equivalent that supports the CSI) in your terminal profile.
         #
@@ -77,6 +77,7 @@ module PWN
         def initialize(pry_instance)
           @line_buffer = ''
           pry_instance.config.pwn_ai_original_input = Pry.input
+          ensure_tmux_extended_keys
           install_shift_enter_bindings
         end
 
@@ -89,6 +90,70 @@ module PWN
           return Reline.core.config if Reline.respond_to?(:core)
 
           Reline.send(:core).config
+        end
+
+        # tmux gates modifyOtherKeys / kitty-keyboard requests behind its
+        # `extended-keys` *server* option. When `off` (the shipped default
+        # on many distros / older ~/.tmux.conf), tmux silently drops the
+        # ENABLE_EXTENDED_KEYS CSI we emit in #readline and forwards plain
+        # 0x0D for BOTH Enter and Shift+Enter — SHIFT_ENTER_SEQS can then
+        # never match and Shift+Enter "still just submits".
+        #
+        # Detect tmux via $TMUX, read the current server option, and flip it
+        # to `on` (NOT `always`) so tmux honours the per-read enable/disable
+        # we send around Reline.readmultiline. `on` is scoped: tmux only
+        # encodes extended keys while the inner app is requesting them, so
+        # this does not affect other panes or the main pwn REPL.
+        #
+        # Verified on tmux 3.6b: `extended-keys on` + `\e[>4;1m` → S-Enter is
+        # delivered as `\e[27;2;13~` (matches SHIFT_ENTER_SEQS[1]).
+        def ensure_tmux_extended_keys
+          return if self.class.instance_variable_get(:@tmux_extkeys_checked)
+
+          self.class.instance_variable_set(:@tmux_extkeys_checked, true)
+          return if ENV['TMUX'].to_s.empty?
+
+          # (1) Inner side: tmux → app. `extended-keys on` makes tmux honour the
+          #     ENABLE_EXTENDED_KEYS request we emit in #readline and re-encode
+          #     S-Enter to the pane as CSI 27;2;13~ / CSI 13;2u.
+          cur = `tmux show -sv extended-keys 2>/dev/null`.to_s.strip
+          unless %w[on always].include?(cur)
+            if system('tmux', 'set', '-s', 'extended-keys', 'on', out: File::NULL, err: File::NULL)
+              warn '[pwn] tmux `extended-keys` was off; auto-enabled (server scope) so SHIFT+ENTER is distinguishable from ENTER.'
+              warn '[pwn] Persist it: add `set -s extended-keys on` to ~/.tmux.conf'
+            else
+              warn '[pwn] tmux `extended-keys` is off and could not be enabled; SHIFT+ENTER will behave like ENTER.'
+              warn '[pwn] Fix: run `tmux set -s extended-keys on` (and add `set -s extended-keys on` to ~/.tmux.conf).'
+            end
+          end
+
+          # (2) Outer side: terminal → tmux. tmux only ASKS the outer terminal
+          #     to encode S-Enter distinctly (sends `\e[>4;2m` at attach) if the
+          #     client tty has the `extkeys` feature. That comes from the
+          #     `terminal-features` server option matched against the client's
+          #     $TERM at attach time. No match ⇒ outer emulator keeps sending
+          #     0x0D for BOTH Enter and Shift+Enter ⇒ tmux can't disambiguate ⇒
+          #     step (1) is moot. Add it for common outer TERMs (and tmux* to
+          #     cover `alias tmux='TERM=tmux-256color tmux'` and nested tmux).
+          tf = `tmux show -sv terminal-features 2>/dev/null`.to_s
+          unless tf.include?('extkeys')
+            %w[xterm* tmux* screen*].each do |pat|
+              system('tmux', 'set', '-as', 'terminal-features', "#{pat}:extkeys", out: File::NULL, err: File::NULL)
+            end
+            warn '[pwn] Added `extkeys` to tmux terminal-features (xterm*/tmux*/screen*) so tmux requests extended keys from the OUTER terminal.'
+            warn "[pwn] Persist it: add `set -as terminal-features 'xterm*:extkeys'` (and tmux*/screen*) to ~/.tmux.conf"
+          end
+
+          # (3) terminal-features is evaluated at CLIENT ATTACH time. If the
+          #     current client attached before `extkeys` was present, tmux never
+          #     sent the enable CSI to the outer terminal. Detect and warn.
+          feats = `tmux display -p '\#{client_termfeatures}' 2>/dev/null`.to_s
+          return if feats.include?('extkeys')
+
+          warn '[pwn] This tmux client attached before `extkeys` was configured; the outer terminal is still sending plain 0x0D for SHIFT+ENTER.'
+          warn '[pwn] Fix: detach (prefix + d) and reattach (`tmux attach -t <session>`) so tmux re-negotiates extended keys with the terminal.'
+        rescue StandardError => e
+          warn "[pwn] ensure_tmux_extended_keys: #{e.class}: #{e.message}"
         end
 
         # Register SHIFT+ENTER → :key_newline on Reline's default keymaps.
@@ -296,9 +361,9 @@ module PWN
             puts "    'Use NmapIt to port scan target.com then use TransparentBrowser to spider and SAST::TestCaseEngine to analyze code if cloned. Generate report with PWN::Reports.'"
             puts "    'Execute CLI nmap -sV target.com and summarize findings using PWN modules.'"
             puts "[*] Skills loaded from #{skills_path} (#{skills_count} available) + memory/sessions/cron to expand autonomous capabilities."
-            puts "[*] Type 'toggle-pwn-ai' or normal pwn commands to exit agent mode."
+            puts "[*] Type 'back' to exit pwn-ai mode."
             puts '[*] MULTILINE in pwn-ai: Use ONLY SHIFT+ENTER for newlines (plain ENTER submits to AI).'
-            puts "[*] tmux + terminator users: Ensure ~/.tmux.conf has 'set -g extended-keys on' and 'set -g xterm-keys on', then restart tmux. Use TERM=xterm-256color."
+            puts "[*] tmux + terminator users: Ensure ~/.tmux.conf has 'set -s extended-keys on' and 'set -g xterm-keys on', then restart tmux. Use TERM=xterm-256color."
           end
         end
 
