@@ -263,4 +263,40 @@ describe PWN::AI::Ollama do
     expect(parsed[:done_reason]).to eq('error')
     expect(parsed.dig(:message, :error)).to eq('empty_stream_payloads')
   end
+
+  it 'normalizes string function.arguments into objects before ollama_rest_call' do
+    engine = { model: 'test', num_ctx: 2048, keep_alive: '1m', temp: 0.1, tool_temp: 0.1 }
+    allow(PWN::Env).to receive(:[]).and_call_original
+    allow(PWN::Env).to receive(:[]).with(:ai).and_return({ ollama: engine, active: 'ollama' })
+    captured = nil
+    allow(described_class).to receive(:ollama_rest_call) do |**kwargs|
+      captured = kwargs[:http_body]
+      '{"message":{"role":"assistant","content":"ok","tool_calls":[]},"done":true}'
+    end
+    described_class.chat_with_tools(
+      messages: [
+        { role: 'user', content: 'run id' },
+        {
+          role: 'assistant',
+          content: nil,
+          tool_calls: [
+            {
+              id: 'call_str1',
+              type: 'function',
+              function: { name: 'shell', arguments: '{"command":"id"}' }
+            }
+          ]
+        },
+        { role: 'tool', tool_call_id: 'call_str1', name: 'shell', content: 'uid=1000' },
+        { role: 'user', content: 'thanks' }
+      ],
+      tools: [{ type: 'function', function: { name: 'shell', parameters: { type: 'object', properties: {} } } }],
+      model: 'test'
+    )
+    asst = captured[:messages].find { |m| m[:role] == 'assistant' }
+    expect(asst[:content]).to eq('')
+    args = asst.dig(:tool_calls, 0, :function, :arguments)
+    expect(args).to be_a(Hash)
+    expect(args[:command] || args['command']).to eq('id')
+  end
 end
